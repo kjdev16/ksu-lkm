@@ -25,11 +25,22 @@ jobs:
     steps:
       - name: Fetch latest upstream releases
         id: latest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
-          latestksu_json=$(curl -fsSL https://api.github.com/repos/Tiann/KernelSU/releases/latest)
-          latestksun_json=$(curl -fsSL https://api.github.com/repos/KernelSU-Next/KernelSU-Next/releases/latest)
+          fetch_release() {
+            local repo="$1"
+            curl -fsSL --retry 3 --retry-delay 2 \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/${repo}/releases/latest"
+          }
+
+          latestksu_json=$(fetch_release "Tiann/KernelSU")
+          latestksun_json=$(fetch_release "KernelSU-Next/KernelSU-Next")
 
           latestksu=$(jq -r '.tag_name' <<< "${latestksu_json}")
           latestksun=$(jq -r '.tag_name' <<< "${latestksun_json}")
@@ -109,7 +120,7 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || needs.check-upstream-releases.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
     container:
-      image: fedora:latest
+      image: fedora:44
     env:
       LATEST_KSU: ${{ needs.check-upstream-releases.outputs.latest_ksu }}
       LATEST_KSUN: ${{ needs.check-upstream-releases.outputs.latest_ksun }}
@@ -121,7 +132,7 @@ jobs:
     steps:
       - name: Environment Initialization
         run: |
-          sudo dnf install gcc clang lld repo bc flex openssl-devel openssl-devel-engine wget tar zstd bsdtar file rsync zip bison cmp which git jq -y
+          sudo dnf install gcc clang lld make perl repo bc flex openssl-devel openssl-devel-engine wget tar zstd bsdtar file rsync zip unzip bison cmp which git jq -y
       - name: Clone Kernel
         run: |
           git clone --depth=1 -b android12-5.10 https://github.com/kjdev16/kernel_motorola_devonf.git kernel
